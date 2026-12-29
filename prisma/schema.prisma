@@ -1,0 +1,332 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum InstitutionType {
+  UNIVERSITY
+  TECHNICAL_UNIVERSITY
+  UNIVERSITY_COLLEGE
+  COLLEGE_OF_EDUCATION
+  PROFESSIONAL_INSTITUTION
+  OTHER
+}
+
+enum InstitutionStatus {
+  PENDING
+  UNDER_REVIEW
+  ACTIVE
+  REJECTED
+  SUSPENDED
+  INACTIVE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  LEFT
+}
+
+enum InstitutionRole {
+  SUPER_ADMIN
+  INSTITUTION_ADMIN
+  REGISTRAR
+  DEAN
+  HOD
+  LECTURER
+  FINANCE_OFFICER
+  ADMISSIONS_OFFICER
+  LIBRARIAN
+  STUDENT
+  STAFF
+}
+
+enum AcademicCalendarType {
+  SEMESTER
+  TRIMESTER
+}
+
+enum AcademicYearStatus {
+  PLANNING
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum AcademicPeriodStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+}
+
+// ==========================================
+// INSTITUTIONS
+// ==========================================
+
+model Institution {
+  id     String            @id @default(cuid())
+  name   String
+  code   String            @unique
+  slug   String            @unique
+  type   InstitutionType
+  status InstitutionStatus @default(PENDING)
+
+  email    String?
+  phone    String?
+  website  String?
+  address  String?
+  country  String  @default("Ghana")
+  currency String  @default("GHS")
+  timezone String  @default("Africa/Accra")
+
+  logoUrl        String?
+  primaryColor   String? @default("#2563eb")
+  secondaryColor String? @default("#16a34a")
+
+  calendarType AcademicCalendarType @default(SEMESTER)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  domains       InstitutionDomain[]
+  memberships   Membership[]
+  campuses      Campus[]
+  academicYears AcademicYear[]
+
+  @@index([status])
+  @@index([type])
+}
+
+// ==========================================
+// INSTITUTION DOMAINS
+// ==========================================
+
+model InstitutionDomain {
+  id            String  @id @default(cuid())
+  institutionId String
+  hostname      String  @unique
+  isPrimary     Boolean @default(false)
+  isActive      Boolean @default(true)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([institutionId])
+}
+
+// ==========================================
+// USERS
+// ==========================================
+
+model User {
+  id           String  @id @default(cuid())
+  firstName    String
+  lastName     String
+  otherNames   String?
+  email        String  @unique
+  phone        String?
+  passwordHash String
+
+  status        UserStatus @default(ACTIVE)
+  emailVerified DateTime?
+  lastLoginAt   DateTime?
+
+  memberships             Membership[]
+  emailVerificationTokens EmailVerificationToken[]
+  sessions Session[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([lastName, firstName])
+}
+
+// ==========================================
+// MEMBERSHIPS
+// ==========================================
+
+model Membership {
+  id            String @id @default(cuid())
+  institutionId String
+  userId        String
+
+  role   InstitutionRole
+  status MembershipStatus @default(ACTIVE)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, userId])
+  @@index([userId, status])
+  @@index([institutionId, role])
+}
+
+// ==========================================
+// CAMPUSES
+// ==========================================
+
+model Campus {
+  id            String  @id @default(cuid())
+  institutionId String
+  name          String
+  code          String
+  address       String?
+  isMainCampus  Boolean @default(false)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  faculties Faculty[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, id])
+}
+
+// ==========================================
+// FACULTIES
+// ==========================================
+
+model Faculty {
+  id            String @id @default(cuid())
+  institutionId String
+  campusId      String
+  name          String
+  code          String
+
+  campus Campus @relation(fields: [institutionId, campusId], references: [institutionId, id], onDelete: Restrict)
+
+  departments Department[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, id])
+  @@index([institutionId, campusId])
+}
+
+// ==========================================
+// DEPARTMENTS
+// ==========================================
+
+model Department {
+  id        String @id @default(cuid())
+  facultyId String
+  name      String
+  code      String
+
+  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([facultyId, code])
+}
+
+// ==========================================
+// ACADEMIC YEARS
+// ==========================================
+
+model AcademicYear {
+  id            String   @id @default(cuid())
+  institutionId String
+  name          String
+  startDate     DateTime
+  endDate       DateTime
+
+  status AcademicYearStatus @default(PLANNING)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict)
+
+  periods AcademicPeriod[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, name])
+  @@index([institutionId, status])
+}
+
+// ==========================================
+// ACADEMIC PERIODS
+// Supports semesters and trimesters
+// ==========================================
+
+model AcademicPeriod {
+  id             String @id @default(cuid())
+  academicYearId String
+  name           String
+  sequence       Int
+
+  startDate DateTime
+  endDate   DateTime
+
+  status AcademicPeriodStatus @default(UPCOMING)
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([academicYearId, sequence])
+  @@unique([academicYearId, name])
+}
+
+// ==========================================
+// EMAIL VERIFICATION
+// ==========================================
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ==========================================
+// SESSION
+// ==========================================
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
