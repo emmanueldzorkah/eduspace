@@ -74,6 +74,19 @@ enum AcademicPeriodStatus {
   COMPLETED
 }
 
+enum CourseStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum CourseCategoryType {
+  CORE
+  ELECTIVE
+  REQUIRED
+  OPTIONAL
+}
+
 // ==========================================
 // INSTITUTIONS
 // ==========================================
@@ -103,10 +116,13 @@ model Institution {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  domains       InstitutionDomain[]
-  memberships   Membership[]
-  campuses      Campus[]
-  academicYears AcademicYear[]
+  domains          InstitutionDomain[]
+  memberships      Membership[]
+  campuses         Campus[]
+  academicYears    AcademicYear[]
+  programmes       Programme[]
+  courses          Course[]
+  programmeCourses ProgrammeCourse[]
 
   @@index([status])
   @@index([type])
@@ -149,7 +165,7 @@ model User {
 
   memberships             Membership[]
   emailVerificationTokens EmailVerificationToken[]
-  sessions Session[]
+  sessions                Session[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -232,17 +248,22 @@ model Faculty {
 // ==========================================
 
 model Department {
-  id        String @id @default(cuid())
-  facultyId String
-  name      String
-  code      String
+  id            String @id @default(cuid())
+  institutionId String
+  facultyId     String
+  name          String
+  code          String
 
-  faculty Faculty @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  faculty Faculty @relation(fields: [institutionId, facultyId], references: [institutionId, id], onDelete: Restrict)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  programmes Programme[]
 
-  @@unique([facultyId, code])
+  @@unique([institutionId, facultyId, code])
+  @@unique([institutionId, id])
+  @@index([institutionId])
+  @@index([institutionId, facultyId])
 }
 
 // ==========================================
@@ -250,13 +271,12 @@ model Department {
 // ==========================================
 
 model AcademicYear {
-  id            String   @id @default(cuid())
+  id            String             @id @default(cuid())
   institutionId String
   name          String
   startDate     DateTime
   endDate       DateTime
-
-  status AcademicYearStatus @default(PLANNING)
+  status        AcademicYearStatus @default(PLANNING)
 
   institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict)
 
@@ -266,6 +286,7 @@ model AcademicYear {
   updatedAt DateTime @updatedAt
 
   @@unique([institutionId, name])
+  @@unique([institutionId, id])
   @@index([institutionId, status])
 }
 
@@ -276,22 +297,24 @@ model AcademicYear {
 
 model AcademicPeriod {
   id             String @id @default(cuid())
+  institutionId  String
   academicYearId String
-  name           String
-  sequence       Int
 
+  name      String
+  sequence  Int
   startDate DateTime
   endDate   DateTime
+  status    AcademicPeriodStatus @default(UPCOMING)
 
-  status AcademicPeriodStatus @default(UPCOMING)
-
-  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [institutionId, academicYearId], references: [institutionId, id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([academicYearId, sequence])
-  @@unique([academicYearId, name])
+  @@unique([institutionId, academicYearId, sequence])
+  @@unique([institutionId, academicYearId, name])
+  @@index([institutionId])
+  @@index([institutionId, academicYearId])
 }
 
 // ==========================================
@@ -317,16 +340,106 @@ model EmailVerificationToken {
 // SESSION
 // ==========================================
 model Session {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
-  tokenHash String   @unique
+  tokenHash String    @unique
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// ==========================================
+// PROGRAMMES
+// ==========================================
+
+model Programme {
+  id            String @id @default(cuid())
+  institutionId String
+  departmentId  String
+
+  name          String
+  code          String
+  qualification String
+  duration      String
+  studyMode     String @default("FULL_TIME")
+  status        String @default("ACTIVE")
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  department Department @relation(fields: [institutionId, departmentId], references: [institutionId, id], onDelete: Restrict)
+
+  programmeCourses ProgrammeCourse[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, id])
+  @@index([institutionId])
+  @@index([institutionId, departmentId])
+}
+
+// ==========================================
+// COURSE CATALOGUE
+// ==========================================
+
+model Course {
+  id            String @id @default(cuid())
+  institutionId String
+
+  code        String
+  title       String
+  description String?      @db.Text
+  creditHours Int
+  status      CourseStatus @default(ACTIVE)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  programmeCourses ProgrammeCourse[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, id])
+  @@index([institutionId])
+  @@index([institutionId, status])
+}
+
+// ==========================================
+// PROGRAMME CURRICULUM
+// ==========================================
+
+// ==========================================
+// PROGRAMME CURRICULUM
+// ==========================================
+
+model ProgrammeCourse {
+  id            String @id @default(cuid())
+  institutionId String
+  programmeId   String
+  courseId      String
+
+  level          Int
+  periodSequence Int
+  category       CourseCategoryType @default(CORE)
+  isCompulsory   Boolean            @default(true)
+
+  programme Programme @relation(fields: [institutionId, programmeId], references: [institutionId, id], onDelete: Cascade)
+  course    Course    @relation(fields: [institutionId, courseId], references: [institutionId, id], onDelete: Restrict)
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  institution Institution @relation(fields: [institutionId], references: [id])
+
+  @@unique([institutionId, programmeId, courseId])
+  @@index([institutionId])
+  @@index([institutionId, programmeId, level, periodSequence])
+  @@index([institutionId, courseId])
 }

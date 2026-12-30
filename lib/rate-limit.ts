@@ -25,3 +25,15 @@ export const registrationIpLimiter = new Ratelimit({
     limiter: Ratelimit.slidingWindow(5, "1 h"),
     prefix: "eduspace:register:ip",
 });
+
+export const loginIpLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(10, "15 m"),
+  prefix: "eduspace:login:ip",
+});
+
+export const loginEmailLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "15 m"),
+  prefix: "eduspace:login:email",
+});
