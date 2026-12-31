@@ -87,6 +87,45 @@ enum CourseCategoryType {
   OPTIONAL
 }
 
+enum AdmissionCycleStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  UNDER_REVIEW
+  COMPLETED
+  ARCHIVED
+}
+
+enum AdmissionApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  WAITLISTED
+  OFFERED
+  ACCEPTED
+  DECLINED
+  REJECTED
+  WITHDRAWN
+}
+
+enum AdmissionRequirementType {
+  TEXT
+  NUMBER
+  DATE
+  SELECT
+  MULTI_SELECT
+  CHECKBOX
+  FILE
+  MULTIPLE_FILES
+}
+
+enum AdmissionRequirementReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ==========================================
 // INSTITUTIONS
 // ==========================================
@@ -116,13 +155,16 @@ model Institution {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  domains          InstitutionDomain[]
-  memberships      Membership[]
-  campuses         Campus[]
-  academicYears    AcademicYear[]
-  programmes       Programme[]
-  courses          Course[]
-  programmeCourses ProgrammeCourse[]
+  domains               InstitutionDomain[]
+  memberships           Membership[]
+  campuses              Campus[]
+  academicYears         AcademicYear[]
+  programmes            Programme[]
+  courses               Course[]
+  programmeCourses      ProgrammeCourse[]
+  curriculumVersions    CurriculumVersion[]
+  admissionCycles       AdmissionCycle[]
+  admissionApplications AdmissionApplication[]
 
   @@index([status])
   @@index([type])
@@ -280,7 +322,8 @@ model AcademicYear {
 
   institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict)
 
-  periods AcademicPeriod[]
+  periods         AcademicPeriod[]
+  admissionCycles AdmissionCycle[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -374,7 +417,10 @@ model Programme {
 
   department Department @relation(fields: [institutionId, departmentId], references: [institutionId, id], onDelete: Restrict)
 
-  programmeCourses ProgrammeCourse[]
+  programmeCourses      ProgrammeCourse[]
+  curriculumVersions    CurriculumVersion[]
+  admissionApplications AdmissionApplication[]
+  admissionRequirements ProgrammeAdmissionRequirement[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -416,10 +462,6 @@ model Course {
 // PROGRAMME CURRICULUM
 // ==========================================
 
-// ==========================================
-// PROGRAMME CURRICULUM
-// ==========================================
-
 model ProgrammeCourse {
   id            String @id @default(cuid())
   institutionId String
@@ -442,4 +484,165 @@ model ProgrammeCourse {
   @@index([institutionId])
   @@index([institutionId, programmeId, level, periodSequence])
   @@index([institutionId, courseId])
+}
+
+// ==========================================
+// PROGRAMME CURRICULUM VERSION
+// ==========================================
+
+model CurriculumVersion {
+  id            String @id @default(cuid())
+  institutionId String
+  programmeId   String
+
+  versionNumber   Int
+  title           String
+  notes           String? @db.Text
+  createdByUserId String
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  programme   Programme   @relation(fields: [institutionId, programmeId], references: [institutionId, id], onDelete: Cascade)
+
+  courses CurriculumVersionCourse[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([institutionId, id])
+  @@unique([institutionId, programmeId, versionNumber])
+  @@index([institutionId, programmeId])
+}
+
+model CurriculumVersionCourse {
+  id                  String @id @default(cuid())
+  institutionId       String
+  curriculumVersionId String
+
+  sourceCourseId String
+  courseCode     String
+  courseTitle    String
+  description    String? @db.Text
+  creditHours    Int
+
+  level          Int
+  periodSequence Int
+  category       CourseCategoryType
+  isCompulsory   Boolean
+
+  curriculumVersion CurriculumVersion @relation(fields: [institutionId, curriculumVersionId], references: [institutionId, id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([institutionId, curriculumVersionId, sourceCourseId])
+  @@index([institutionId, curriculumVersionId])
+}
+
+model AdmissionCycle {
+  id             String @id @default(cuid())
+  institutionId  String
+  academicYearId String
+
+  name        String
+  description String? @db.Text
+
+  startDate DateTime
+  endDate   DateTime
+
+  status AdmissionCycleStatus @default(DRAFT)
+
+  institution  Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [institutionId, academicYearId], references: [institutionId, id], onDelete: Restrict)
+
+  applications AdmissionApplication[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, id])
+  @@index([institutionId, status])
+  @@index([institutionId, academicYearId])
+}
+
+model AdmissionApplication {
+  id               String @id @default(cuid())
+  institutionId    String
+  admissionCycleId String
+  programmeId      String
+
+  applicationNumber String
+  firstName         String
+  lastName          String
+  otherNames        String?
+  email             String
+  phone             String
+
+  dateOfBirth DateTime?
+  gender      String?
+  nationality String?
+  address     String?   @db.Text
+
+  status AdmissionApplicationStatus @default(DRAFT)
+
+  admissionCycle AdmissionCycle @relation(fields: [institutionId, admissionCycleId], references: [institutionId, id], onDelete: Restrict)
+  programme      Programme      @relation(fields: [institutionId, programmeId], references: [institutionId, id], onDelete: Restrict)
+
+  requirementResponses ApplicationRequirementResponse[]
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  institution Institution @relation(fields: [institutionId], references: [id])
+
+  @@unique([institutionId, applicationNumber])
+  @@unique([institutionId, id])
+  @@index([institutionId, admissionCycleId])
+  @@index([institutionId, programmeId])
+  @@index([institutionId, status])
+}
+
+model ProgrammeAdmissionRequirement {
+  id            String @id @default(cuid())
+  institutionId String
+  programmeId   String
+
+  name        String
+  description String?                  @db.Text
+  type        AdmissionRequirementType
+  isRequired  Boolean                  @default(true)
+
+  options   Json?
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(true)
+
+  programme Programme @relation(fields: [institutionId, programmeId], references: [institutionId, id], onDelete: Cascade)
+
+  requirementResponses ApplicationRequirementResponse[]
+  createdAt            DateTime                         @default(now())
+  updatedAt            DateTime                         @updatedAt
+
+  @@unique([institutionId, id])
+  @@index([institutionId, programmeId])
+  @@index([institutionId, programmeId, isActive])
+}
+
+model ApplicationRequirementResponse {
+  id              String                           @id @default(cuid())
+  institutionId   String
+  applicationId   String
+  requirementId   String
+  requirementName String
+  requirementType AdmissionRequirementType
+  value           String?                          @db.Text
+  reviewStatus    AdmissionRequirementReviewStatus @default(PENDING)
+  reviewComment   String?                          @db.Text
+
+  application AdmissionApplication          @relation(fields: [institutionId, applicationId], references: [institutionId, id], onDelete: Cascade)
+  requirement ProgrammeAdmissionRequirement @relation(fields: [institutionId, requirementId], references: [institutionId, id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, id])
+  @@unique([institutionId, applicationId, requirementId])
+  @@index([institutionId, applicationId])
+  @@index([institutionId, requirementId])
+  @@index([institutionId, reviewStatus])
 }

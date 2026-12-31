@@ -360,7 +360,10 @@ export async function PATCH(
     }
 }
 
-export async function DELETE(request: Request) {
+export async function DELETE(
+    request: Request,
+    { params }: { params: Promise<{ slug: string }> }
+) {
     try {
         const session = await getCurrentUser();
 
@@ -371,7 +374,7 @@ export async function DELETE(request: Request) {
             );
         }
 
-        const { slug } = await getRouteParams();
+        const { slug } = await params;
 
         const membership = session.user.memberships.find(
             (item) => item.institution.slug === slug

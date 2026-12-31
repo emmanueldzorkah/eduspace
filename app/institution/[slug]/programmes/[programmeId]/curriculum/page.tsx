@@ -58,6 +58,7 @@ export default async function ProgrammeCurriculumPage({
                 id: membership.institutionId,
             },
             select: {
+                name: true,
                 calendarType: true,
             },
         }),
@@ -104,6 +105,8 @@ export default async function ProgrammeCurriculumPage({
                 programmeId={programme.id}
                 calendarType={institution.calendarType}
                 canManage={membership.role === "INSTITUTION_ADMIN"}
+                institutionName={institution.name}
+                programmeName={programme.name}
             />
         </div>
     );

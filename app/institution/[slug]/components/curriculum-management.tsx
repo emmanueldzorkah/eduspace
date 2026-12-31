@@ -12,6 +12,10 @@ import {
     Loader2,
     Download,
     Upload,
+    Printer,
+    History,
+    Save,
+    Eye,
 } from "lucide-react";
 import {
     escapeCsvCell,
@@ -43,6 +47,27 @@ interface CurriculumManagementProps {
     programmeId: string;
     calendarType: "SEMESTER" | "TRIMESTER";
     canManage: boolean;
+    institutionName: string;
+    programmeName: string;
+}
+
+interface CurriculumVersion {
+    id: string;
+    versionNumber: number;
+    title: string;
+    notes: string | null;
+    createdByUserId: string;
+    createdAt: string;
+    _count: {
+        courses: number;
+    };
+}
+
+interface CurriculumVersionApiResponse {
+    versions?: CurriculumVersion[];
+    error?: string;
+    message?: string;
+    version?: CurriculumVersion;
 }
 
 const categories = [
@@ -121,6 +146,8 @@ export default function CurriculumManagement({
     programmeId,
     calendarType,
     canManage,
+    institutionName,
+    programmeName,
 }: CurriculumManagementProps) {
     const [curriculum, setCurriculum] = useState<CurriculumItem[]>([]);
     const [courses, setCourses] = useState<Course[]>([]);
@@ -137,6 +164,14 @@ export default function CurriculumManagement({
     const [importError, setImportError] = useState("");
     const [importRowErrors, setImportRowErrors] = useState<string[]>([]);
     const uploadInputRef = useRef<HTMLInputElement>(null);
+    const [versions, setVersions] = useState<CurriculumVersion[]>([]);
+    const [showVersionHistory, setShowVersionHistory] = useState(false);
+    const [loadingVersions, setLoadingVersions] = useState(false);
+    const [creatingVersion, setCreatingVersion] = useState(false);
+    const [printedDate, setPrintedDate] = useState("");
+
+    const [versionTitle, setVersionTitle] = useState("");
+    const [versionNotes, setVersionNotes] = useState("");
 
     const [form, setForm] = useState({
         courseId: "",
@@ -195,6 +230,114 @@ export default function CurriculumManagement({
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    useEffect(() => {
+        const frameId = window.requestAnimationFrame(() => {
+            setPrintedDate(new Date().toLocaleDateString());
+        });
+
+        return () => window.cancelAnimationFrame(frameId);
+    }, []);
+
+    const loadVersions = useCallback(async () => {
+        setLoadingVersions(true);
+
+        try {
+            const response = await fetch(
+                `/api/institutions/${slug}/curriculum/versions?programmeId=${programmeId}`
+            );
+
+            const data: CurriculumVersionApiResponse = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Unable to load curriculum versions.");
+            }
+
+            setVersions(data.versions || []);
+        } catch (error) {
+            console.error("Load curriculum versions error:", error);
+            window.alert(
+                error instanceof Error
+                    ? error.message
+                    : "Unable to load curriculum versions."
+            );
+        } finally {
+            setLoadingVersions(false);
+        }
+    }, [slug, programmeId]);
+
+    const handleCreateVersion = async () => {
+        if (!versionTitle.trim()) {
+            window.alert("Please enter a version title.");
+            return;
+        }
+
+        setCreatingVersion(true);
+
+        try {
+            const response = await fetch(
+                `/api/institutions/${slug}/curriculum/versions`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        programmeId,
+                        title: versionTitle.trim(),
+                        notes: versionNotes.trim(),
+                    }),
+                }
+            );
+
+            const data: CurriculumVersionApiResponse = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Unable to create curriculum version.");
+            }
+
+            setVersionTitle("");
+            setVersionNotes("");
+
+            await loadVersions();
+
+            window.alert(data.message || "Curriculum version created successfully.");
+        } catch (error) {
+            console.error("Create curriculum version error:", error);
+            window.alert(
+                error instanceof Error
+                    ? error.message
+                    : "Unable to create curriculum version."
+            );
+        } finally {
+            setCreatingVersion(false);
+        }
+    };
+    const handleViewVersion = async (versionId: string) => {
+        try {
+            const response = await fetch(
+                `/api/institutions/${slug}/curriculum/versions/${versionId}`
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Unable to retrieve curriculum version.");
+            }
+
+            console.log("Saved curriculum version:", data.version);
+
+            // We'll display the historical curriculum in a dedicated view next.
+        } catch (error) {
+            console.error("View curriculum version error:", error);
+
+            window.alert(
+                error instanceof Error
+                    ? error.message
+                    : "Unable to retrieve curriculum version."
+            );
+        }
+    };
 
     function resetForm() {
         setForm({
@@ -669,6 +812,10 @@ export default function CurriculumManagement({
         URL.revokeObjectURL(url);
     }
 
+    function handlePrint() {
+        window.print();
+    }
+
     const assignedCourseIds = curriculum
         .filter((item) => item.id !== editingId)
         .map((item) => item.courseId);
@@ -711,6 +858,29 @@ export default function CurriculumManagement({
 
     return (
         <div className="space-y-6">
+            <div className="print-only mb-8 text-center">
+                <h1 className="text-2xl font-bold uppercase text-gray-900">
+                    {institutionName}
+                </h1>
+
+                <h2 className="mt-3 text-xl font-semibold text-gray-800">
+                    {programmeName}
+                </h2>
+
+                <h3 className="mt-2 text-lg font-medium text-gray-700">
+                    Programme Curriculum
+                </h3>
+
+                <p className="mt-2 text-sm text-gray-600">
+                    Academic Structure: {calendarType === "SEMESTER" ? "Semester System" : "Trimester System"}
+                </p>
+
+                <p className="mt-1 text-sm text-gray-500">
+                    Date Printed: {printedDate}
+                </p>
+
+                <hr className="mt-5 border-gray-400" />
+            </div>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 className="text-xl font-semibold text-gray-900">
@@ -730,6 +900,28 @@ export default function CurriculumManagement({
                     >
                         <Download size={16} />
                         Export CSV
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handlePrint}
+                        disabled={loading || curriculum.length === 0}
+                        className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <Printer size={16} />
+                        Print Curriculum
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setShowVersionHistory(true);
+                            loadVersions();
+                        }}
+                        className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100"
+                    >
+                        <History size={17} />
+                        Version History
                     </button>
 
                     {canManage && (
@@ -1290,6 +1482,209 @@ export default function CurriculumManagement({
                     ))}
                 </div>
             )}
+
+
+            {showVersionHistory && (
+                <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm no-print">
+                    <div className="mb-6 flex items-center justify-between">
+                        <div>
+                            <h3 className="text-lg font-semibold text-gray-900">
+                                Curriculum Version History
+                            </h3>
+                            <p className="mt-1 text-sm text-gray-500">
+                                View and manage saved curriculum versions.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowVersionHistory(false)}
+                            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                        >
+                            <X size={20} />
+                        </button>
+                    </div>
+
+                    {canManage && (
+                        <div className="mb-6 rounded-lg border border-blue-100 bg-blue-50 p-5">
+                            <h4 className="mb-4 font-semibold text-gray-900">
+                                Create New Version
+                            </h4>
+
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium text-gray-700">
+                                        Version Title
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={versionTitle}
+                                        onChange={(e) =>
+                                            setVersionTitle(e.target.value)
+                                        }
+                                        placeholder="e.g. 2027/2028 Revised Curriculum"
+                                        maxLength={200}
+                                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium text-gray-700">
+                                        Notes (Optional)
+                                    </label>
+                                    <textarea
+                                        value={versionNotes}
+                                        onChange={(e) =>
+                                            setVersionNotes(e.target.value)
+                                        }
+                                        placeholder="Describe the reason for this curriculum version..."
+                                        rows={3}
+                                        maxLength={2000}
+                                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                    />
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={handleCreateVersion}
+                                    disabled={creatingVersion || !versionTitle.trim()}
+                                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {creatingVersion ? (
+                                        <Loader2 size={16} className="animate-spin" />
+                                    ) : (
+                                        <Save size={16} />
+                                    )}
+                                    {creatingVersion
+                                        ? "Creating Version..."
+                                        : "Save Curriculum Version"}
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="mb-3 flex items-center justify-between">
+                        <h4 className="font-semibold text-gray-900">
+                            Saved Versions
+                        </h4>
+
+                        <button
+                            type="button"
+                            onClick={loadVersions}
+                            disabled={loadingVersions}
+                            className="text-sm font-medium text-blue-600 hover:text-blue-700"
+                        >
+                            Refresh
+                        </button>
+                    </div>
+
+                    {loadingVersions ? (
+                        <div className="flex items-center justify-center gap-2 py-8 text-sm text-gray-500">
+                            <Loader2 size={18} className="animate-spin" />
+                            Loading versions...
+                        </div>
+                    ) : versions.length === 0 ? (
+                        <div className="rounded-lg border border-dashed border-gray-300 py-10 text-center">
+                            <History size={30} className="mx-auto text-gray-400" />
+                            <p className="mt-3 text-sm text-gray-500">
+                                No curriculum versions have been saved yet.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {versions.map((version) => (
+                                <div
+                                    key={version.id}
+                                    className="flex flex-col gap-3 rounded-lg border border-gray-200 p-4 sm:flex-row sm:items-center sm:justify-between"
+                                >
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="rounded-md bg-blue-100 px-2 py-1 text-xs font-semibold text-blue-700">
+                                                Version {version.versionNumber}
+                                            </span>
+                                            <h5 className="font-semibold text-gray-900">
+                                                {version.title}
+                                            </h5>
+                                        </div>
+                                        <div className="flex justify-end">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleViewVersion(version.id)}
+                                                title="View saved curriculum"
+                                                className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                                            >
+                                                <Eye size={16} />
+                                                View Version
+                                            </button>
+                                        </div>
+
+                                        {version.notes && (
+                                            <p className="mt-2 text-sm text-gray-600">
+                                                {version.notes}
+                                            </p>
+                                        )}
+
+                                        <p className="mt-2 text-xs text-gray-500">
+                                            {version._count.courses} courses
+                                            {" · "}
+                                            Created {new Date(
+                                                version.createdAt
+                                            ).toLocaleDateString()}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            <div className="print-only mt-16 break-inside-avoid">
+                <h3 className="mb-10 text-center text-lg font-bold uppercase text-gray-900">
+                    Approval and Sign-off
+                </h3>
+
+                <div className="grid grid-cols-3 gap-10">
+                    <div>
+                        <div className="mb-3 mt-12 border-b border-gray-800" />
+                        <p className="font-semibold text-gray-900">
+                            Prepared by
+                        </p>
+                        <p className="mt-1 text-sm text-gray-700">
+                            Head of Department
+                        </p>
+                        <p className="mt-2 text-sm text-gray-600">
+                            Date: __________________
+                        </p>
+                    </div>
+
+                    <div>
+                        <div className="mb-3 mt-12 border-b border-gray-800" />
+                        <p className="font-semibold text-gray-900">
+                            Reviewed by
+                        </p>
+                        <p className="mt-1 text-sm text-gray-700">
+                            Dean of Faculty
+                        </p>
+                        <p className="mt-2 text-sm text-gray-600">
+                            Date: __________________
+                        </p>
+                    </div>
+
+                    <div>
+                        <div className="mb-3 mt-12 border-b border-gray-800" />
+                        <p className="font-semibold text-gray-900">
+                            Approved by
+                        </p>
+                        <p className="mt-1 text-sm text-gray-700">
+                            Academic Board
+                        </p>
+                        <p className="mt-2 text-sm text-gray-600">
+                            Date: __________________
+                        </p>
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }

@@ -12,6 +12,7 @@ import {
     Download,
     Upload,
     BookOpen,
+    FileText,
 } from "lucide-react";
 import {
     escapeCsvCell,
@@ -993,6 +994,13 @@ export default function ProgrammeManagement({
                                                         className="rounded-lg p-2 text-green-600 hover:bg-green-50"
                                                     >
                                                         <BookOpen size={17} />
+                                                    </Link>
+                                                    <Link
+                                                        href={`/institution/${slug}/programmes/${programme.id}/requirements`}
+                                                        title="Manage admission requirements"
+                                                        className="rounded-lg p-2 text-purple-600 hover:bg-purple-50"
+                                                    >
+                                                        <FileText size={17} />
                                                     </Link>
                                                     <button
                                                         type="button"

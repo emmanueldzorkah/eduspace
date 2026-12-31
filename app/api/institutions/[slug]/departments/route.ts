@@ -369,9 +369,9 @@ export async function DELETE(
 
         await prisma.department.delete({
             where: {
-                id_institutionId: {
-                    id,
+                institutionId_id: {
                     institutionId: membership.institutionId,
+                    id,
                 },
             },
         });
