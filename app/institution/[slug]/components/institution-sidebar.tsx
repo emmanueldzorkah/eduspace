@@ -1,6 +1,7 @@
+
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -19,137 +20,264 @@ import {
     CalendarRange,
     BookOpenCheck,
     FileText,
+    ChevronDown,
+    ChevronRight,
+    ClipboardList,
 } from "lucide-react";
 
 interface InstitutionSidebarProps {
     slug: string;
 }
 
-interface InstitutionNavigationProps {
-    slug: string;
-    pathname: string;
+interface NavigationItem {
+    name: string;
+    href: string;
+    icon: React.ElementType;
 }
 
-function InstitutionNavigation({
-    slug,
-    pathname,
-}: InstitutionNavigationProps) {
-    const navigation = [
+interface NavigationGroup {
+    name: string;
+    icon: React.ElementType;
+    children: NavigationItem[];
+}
+
+function InstitutionNavigation({ slug }: InstitutionSidebarProps) {
+    const pathname = usePathname();
+
+    const navigationGroups: NavigationGroup[] = [
         {
-            name: "Overview",
-            href: `/institution/${slug}`,
-            icon: LayoutDashboard,
-        },
-        {
-            name: "People",
-            href: `/institution/${slug}/people`,
+            name: "People Management",
             icon: Users,
+            children: [
+                {
+                    name: "People",
+                    href: `/institution/${slug}/people`,
+                    icon: Users,
+                },
+            ],
         },
         {
             name: "Academics",
-            href: `/institution/${slug}/academics`,
             icon: BookOpen,
+            children: [
+                {
+                    name: "Academic Overview",
+                    href: `/institution/${slug}/academics`,
+                    icon: BookOpen,
+                },
+                {
+                    name: "Campuses",
+                    href: `/institution/${slug}/campuses`,
+                    icon: Building2,
+                },
+                {
+                    name: "Faculties",
+                    href: `/institution/${slug}/faculties`,
+                    icon: GraduationCap,
+                },
+                {
+                    name: "Departments",
+                    href: `/institution/${slug}/departments`,
+                    icon: Building,
+                },
+                {
+                    name: "Programmes",
+                    href: `/institution/${slug}/programmes`,
+                    icon: BookOpen,
+                },
+                {
+                    name: "Academic Years",
+                    href: `/institution/${slug}/academic-years`,
+                    icon: CalendarDays,
+                },
+                {
+                    name: "Academic Periods",
+                    href: `/institution/${slug}/academic-periods`,
+                    icon: CalendarRange,
+                },
+                {
+                    name: "Course Catalogue",
+                    href: `/institution/${slug}/courses`,
+                    icon: BookOpenCheck,
+                },
+                {
+                    name: "Students",
+                    href: `/institution/${slug}/students`,
+                    icon: GraduationCap,
+                },
+            ],
         },
-        { name: "Campuses",
-            href: `/institution/${slug}/campuses`,
-            icon: Building2 
-        },
-        {
-            name: "Faculties",
-            href: `/institution/${slug}/faculties`,
-            icon: GraduationCap,
-          },
-        {
-            name: "Departments",
-            href: `/institution/${slug}/departments`,
-            icon: Building,
-          },
-        {
-            name: "Programmes",
-            href: `/institution/${slug}/programmes`,
-            icon: BookOpen,
-          },
-        {
-            name: "Academic Years",
-            href: `/institution/${slug}/academic-years`,
-            icon: CalendarDays,
-          },
-        {
-            name: "Academic Periods",
-            href: `/institution/${slug}/academic-periods`,
-            icon: CalendarRange,
-          },
-        {
-            name: "Course Catalogue",
-            href: `/institution/${slug}/courses`,
-            icon: BookOpenCheck,
-          },
         {
             name: "Admissions",
-            href: `/institution/${slug}/admissions`,
             icon: UserPlus,
+            children: [
+                {
+                    name: "Admission Cycles",
+                    href: `/institution/${slug}/admissions`,
+                    icon: UserPlus,
+                },
+                {
+                    name: "Applications",
+                    href: `/institution/${slug}/applications`,
+                    icon: FileText,
+                },
+            ],
         },
-
-        {
-            name: "Applications",
-            href: `/institution/${slug}/applications`,
-            icon: FileText,
-        },
-        
         {
             name: "Finance",
-            href: `/institution/${slug}/finance`,
             icon: Wallet,
+            children: [
+                {
+                    name: "Finance Overview",
+                    href: `/institution/${slug}/finance`,
+                    icon: Wallet,
+                },
+            ],
         },
         {
             name: "Library",
-            href: `/institution/${slug}/library`,
             icon: Library,
+            children: [
+                {
+                    name: "Library Overview",
+                    href: `/institution/${slug}/library`,
+                    icon: Library,
+                },
+            ],
         },
         {
             name: "Reports",
-            href: `/institution/${slug}/reports`,
             icon: ChartColumn,
+            children: [
+                {
+                    name: "Reports Overview",
+                    href: `/institution/${slug}/reports`,
+                    icon: ChartColumn,
+                },
+            ],
         },
         {
             name: "Settings",
-            href: `/institution/${slug}/settings`,
             icon: Settings,
+            children: [
+                {
+                    name: "Institution Settings",
+                    href: `/institution/${slug}/settings`,
+                    icon: Settings,
+                },
+            ],
         },
     ];
 
-    return (
-        <>
-            {navigation.map((item) => {
-                const Icon = item.icon;
-                const isActive =
-                    pathname === item.href ||
-                    (item.name !== "Overview" &&
-                        pathname.startsWith(`${item.href}/`));
-
-                return (
-                    <Link
-                        key={item.name}
-                        href={item.href}
-                        aria-current={isActive ? "page" : undefined}
-                        className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition ${isActive
-                                ? "bg-blue-600 text-white"
-                                : "text-gray-300 hover:bg-white/10 hover:text-white"
-                            }`}
-                    >
-                        <Icon className="h-5 w-5" />
-                        {item.name}
-                    </Link>
-                );
-            })}
-        </>
+    const [expandedGroups, setExpandedGroups] = useState<string[]>(() =>
+        navigationGroups
+            .filter((group) =>
+                group.children.some(
+                    (child) =>
+                        pathname === child.href ||
+                        pathname.startsWith(`${child.href}/`)
+                )
+            )
+            .map((group) => group.name)
     );
-}
 
-function ActiveInstitutionNavigation({ slug }: InstitutionSidebarProps) {
-    const pathname = usePathname();
+    function toggleGroup(groupName: string) {
+        setExpandedGroups((previous) =>
+            previous.includes(groupName)
+                ? previous.filter((name) => name !== groupName)
+                : [...previous, groupName]
+        );
+    }
 
-    return <InstitutionNavigation slug={slug} pathname={pathname} />;
+    const overviewActive = pathname === `/institution/${slug}`;
+
+    return (
+        <div className="space-y-2">
+            <Link
+                href={`/institution/${slug}`}
+                className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition ${overviewActive
+                        ? "bg-blue-600 text-white"
+                        : "text-gray-300 hover:bg-white/10 hover:text-white"
+                    }`}
+            >
+                <LayoutDashboard className="h-5 w-5" />
+                Overview
+            </Link>
+
+            <div className="border-t border-white/10 pt-3">
+                <p className="mb-2 px-4 text-[10px] font-semibold uppercase tracking-widest text-gray-500">
+                    Institution Modules
+                </p>
+
+                {navigationGroups.map((group) => {
+                    const GroupIcon = group.icon;
+                    const isExpanded = expandedGroups.includes(group.name);
+
+                    const hasActiveChild = group.children.some(
+                        (child) =>
+                            pathname === child.href ||
+                            pathname.startsWith(`${child.href}/`)
+                    );
+
+                    return (
+                        <div key={group.name}>
+                            <button
+                                type="button"
+                                onClick={() => toggleGroup(group.name)}
+                                aria-expanded={isExpanded}
+                                className={`flex w-full items-center justify-between rounded-lg px-4 py-3 text-sm font-medium transition ${hasActiveChild
+                                        ? "text-white"
+                                        : "text-gray-300 hover:bg-white/10 hover:text-white"
+                                    }`}
+                            >
+                                <span className="flex items-center gap-3">
+                                    <GroupIcon className="h-5 w-5" />
+                                    {group.name}
+                                </span>
+
+                                {isExpanded ? (
+                                    <ChevronDown className="h-4 w-4" />
+                                ) : (
+                                    <ChevronRight className="h-4 w-4" />
+                                )}
+                            </button>
+
+                            {isExpanded && (
+                                <div className="ml-5 space-y-1 border-l border-white/10 py-1 pl-3">
+                                    {group.children.map((child) => {
+                                        const ChildIcon = child.icon;
+
+                                        const isActive =
+                                            pathname === child.href ||
+                                            pathname.startsWith(
+                                                `${child.href}/`
+                                            );
+
+                                        return (
+                                            <Link
+                                                key={child.name}
+                                                href={child.href}
+                                                aria-current={
+                                                    isActive ? "page" : undefined
+                                                }
+                                                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${isActive
+                                                        ? "bg-blue-600 text-white"
+                                                        : "text-gray-400 hover:bg-white/10 hover:text-white"
+                                                    }`}
+                                            >
+                                                <ChildIcon className="h-4 w-4" />
+                                                {child.name}
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
 }
 
 export default function InstitutionSidebar({
@@ -174,10 +302,12 @@ export default function InstitutionSidebar({
             <nav className="flex-1 space-y-1 px-3 py-6">
                 <Suspense
                     fallback={
-                        <InstitutionNavigation slug={slug} pathname="" />
+                        <div className="px-4 py-3 text-sm text-gray-400">
+                            Loading navigation...
+                        </div>
                     }
                 >
-                    <ActiveInstitutionNavigation slug={slug} />
+                    <InstitutionNavigation slug={slug} />
                 </Suspense>
             </nav>
 

@@ -116,6 +116,12 @@ interface Application {
         endDate: string;
         status: string;
     };
+    student: {
+        id: string;
+        studentNumber: string;
+        status: string;
+    } | null;
+
     requirementResponses: RequirementResponse[];
 }
 
@@ -178,7 +184,10 @@ export default function ApplicationsManagement({ slug }: Props) {
     const [total, setTotal] = useState(0);
     const [selectedApplication, setSelectedApplication] =
         useState<Application | null>(null);
-
+    const [convertingApplication, setConvertingApplication] = useState(false);
+    const [conversionMessage, setConversionMessage] = useState("");
+    const [conversionError, setConversionError] = useState("");
+    const [conversionStudentNumber, setConversionStudentNumber] = useState("");
     const [updatingStatus, setUpdatingStatus] = useState(false);
     const [newStatus, setNewStatus] = useState("");
     const [reviewingResponseId, setReviewingResponseId] = useState("");
@@ -217,6 +226,7 @@ export default function ApplicationsManagement({ slug }: Props) {
         try {
             setLoading(true);
             setError("");
+
 
             const response = await fetch(
                 `/api/institutions/${encodeURIComponent(slug)}/applications?page=${page}&limit=20`
@@ -330,6 +340,54 @@ export default function ApplicationsManagement({ slug }: Props) {
             setUpdatingStatus(false);
         }
         };
+    const handleConvertToStudent = async () => {
+        if (!selectedApplication) return;
+
+        if (!conversionStudentNumber.trim()) {
+            setConversionError("Please enter a student number.");
+            return;
+        }
+
+        setConvertingApplication(true);
+        setConversionError("");
+        setConversionMessage("");
+
+        try {
+            const response = await fetch(
+                `/api/institutions/${encodeURIComponent(slug)}/applications/${selectedApplication.id}/convert-to-student`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        studentNumber: conversionStudentNumber.trim().toUpperCase(),
+                    }),
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Unable to convert application.");
+            }
+
+            setConversionMessage(
+                `Student ${data.student.studentNumber} created successfully.`
+            );
+
+            setConversionStudentNumber("");
+        } catch (error) {
+            setConversionError(
+                error instanceof Error
+                    ? error.message
+                    : "An unexpected error occurred."
+            );
+        } finally {
+            setConvertingApplication(false);
+        }
+        };
+
 
     async function handleDocumentReview(responseId: string) {
         if (!selectedApplication) return;
@@ -435,6 +493,7 @@ export default function ApplicationsManagement({ slug }: Props) {
         }
     const loadCommunications = async (applicationId: string) => {
         setLoadingCommunications(true);
+        if (!selectedApplication) return;
 
         try {
             const response = await fetch(
@@ -466,10 +525,13 @@ export default function ApplicationsManagement({ slug }: Props) {
         }
 
         setSavingCommunication(true);
+        if (!selectedApplication) return;
+
+        const applicationId = selectedApplication.id;
 
         try {
             const response = await fetch(
-                `/api/institutions/${encodeURIComponent(slug)}/applications/${selectedApplication.id}/communications`,
+                `/api/institutions/${encodeURIComponent(slug)}/applications/${applicationId}/communications`,
                 {
                     method: "POST",
                     headers: {
@@ -518,10 +580,14 @@ export default function ApplicationsManagement({ slug }: Props) {
         setLoadingAssignments(true);
         setLoadingStaff(true);
 
+        if (!selectedApplication) return;
+
+       
+
         try {
             const [assignmentResponse, staffResponse] = await Promise.all([
                 fetch(
-                    `/api/institutions/${encodeURIComponent(slug)}/applications/${applicationId}/assignments`
+                    `/api/institutions/${encodeURIComponent(slug)}/applications/${applicationId}/assignments`,
                 ),
                 fetch(
                     `/api/institutions/${encodeURIComponent(slug)}/admissions-staff`
@@ -570,10 +636,12 @@ export default function ApplicationsManagement({ slug }: Props) {
         }
 
         setSavingAssignment(true);
+        if (!selectedApplication) return;
+        const applicationId = selectedApplication.id;
 
         try {
             const response = await fetch(
-                `/api/institutions/${encodeURIComponent(slug)}/applications/${selectedApplication.id}/assignments`,
+                `/api/institutions/${encodeURIComponent(slug)}/applications/${applicationId}/assignments`,
                 {
                     method: "POST",
                     headers: {
@@ -1284,6 +1352,134 @@ export default function ApplicationsManagement({ slug }: Props) {
                                     </button>
                                 </div>
                             </section>
+
+                            {selectedApplication.status === "ACCEPTED" && (
+                                <section className="border-t border-gray-200 pt-5">
+                                    <h3 className="mb-3 font-semibold text-gray-900">
+                                        Student Registration
+                                    </h3>
+
+                                    <p className="mb-3 text-sm text-gray-600">
+                                        Convert this accepted applicant into a student record.
+                                        The applicant's existing programme and personal details will
+                                        be used.
+                                    </p>
+
+                                    <div className="space-y-3">
+                                        <div>
+                                            <label className="mb-1 block text-sm font-medium text-gray-700">
+                                                Student Number
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={conversionStudentNumber}
+                                                onChange={(event) =>
+                                                    setConversionStudentNumber(event.target.value.toUpperCase())
+                                                }
+                                                placeholder="Enter student number"
+                                                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                                            />
+                                        </div>
+
+                                        {conversionError && (
+                                            <p className="text-sm text-red-600">{conversionError}</p>
+                                        )}
+
+                                        {conversionMessage && (
+                                            <p className="text-sm text-green-600">{conversionMessage}</p>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            disabled={!conversionStudentNumber.trim() || convertingApplication}
+                                            className="rounded-lg bg-green-600 px-5 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                                        >
+                                            {convertingApplication
+                                                ? "Converting..."
+                                                : "Convert to Student"}
+                                        </button>
+                                    </div>
+                                </section>
+                            )}
+
+                            {selectedApplication.status === "ACCEPTED" && (
+                                <section className="rounded-xl border border-green-200 bg-green-50 p-5">
+                                    {selectedApplication.student ? (
+                                        <>
+                                            <h3 className="font-semibold text-green-900">
+                                                Student Record Created
+                                            </h3>
+
+                                            <p className="mt-2 text-sm text-green-800">
+                                                This application has already been converted.
+                                            </p>
+
+                                            <p className="mt-2 text-sm font-medium text-gray-800">
+                                                Student Number: {selectedApplication.student.studentNumber}
+                                            </p>
+
+                                            <a
+                                                href={`/institution/${slug}/students/${selectedApplication.student.id}`}
+                                                className="mt-3 inline-flex items-center rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+                                            >
+                                                View Student Profile
+                                            </a>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div className="mb-3">
+                                                <h3 className="font-semibold text-green-900">
+                                                    Convert to Student
+                                                </h3>
+
+                                                <p className="mt-1 text-sm text-green-800">
+                                                    Create a student record using this accepted admission application.
+                                                </p>
+                                            </div>
+
+                                            <label className="mb-2 block text-sm font-medium text-gray-700">
+                                                Student Number
+                                            </label>
+
+                                            <input
+                                                type="text"
+                                                value={conversionStudentNumber}
+                                                onChange={(e) =>
+                                                    setConversionStudentNumber(e.target.value)
+                                                }
+                                                placeholder="Enter student number"
+                                                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                                            />
+
+                                            {conversionError && (
+                                                <p className="mt-2 text-sm text-red-600">
+                                                    {conversionError}
+                                                </p>
+                                            )}
+
+                                            {conversionMessage && (
+                                                <p className="mt-2 text-sm text-green-700">
+                                                    {conversionMessage}
+                                                </p>
+                                            )}
+
+                                            <button
+                                                type="button"
+                                                onClick={handleConvertToStudent}
+                                                disabled={
+                                                    convertingApplication ||
+                                                    !conversionStudentNumber.trim()
+                                                }
+                                                className="mt-4 inline-flex items-center rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                {convertingApplication
+                                                    ? "Converting..."
+                                                    : "Convert to Student"}
+                                            </button>
+                                        </>
+                                    )}
+                                </section>
+                            )}
 
                             <section className="border-t border-gray-200 pt-5">
                                 <div className="mb-4 flex items-center justify-between">

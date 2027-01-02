@@ -92,6 +92,13 @@ export async function GET(
                             status: true,
                         },
                     },
+                    student: {
+                        select: {
+                            id: true,
+                            studentNumber: true,
+                            status: true,
+                        },
+                    },
                     requirementResponses: {
                         orderBy: {
                             createdAt: "asc",
