@@ -126,6 +126,26 @@ enum AdmissionRequirementReviewStatus {
   REJECTED
 }
 
+enum ApplicationCommunicationType {
+  EMAIL
+  PHONE
+  SMS
+  OTHER
+}
+
+enum ApplicationCommunicationDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum StudentStatus {
+  ACTIVE
+  DEFERRED
+  SUSPENDED
+  WITHDRAWN
+  GRADUATED
+}
+
 // ==========================================
 // INSTITUTIONS
 // ==========================================
@@ -165,6 +185,8 @@ model Institution {
   curriculumVersions    CurriculumVersion[]
   admissionCycles       AdmissionCycle[]
   admissionApplications AdmissionApplication[]
+  invitations           InstitutionInvitation[]
+  students              Student[]
 
   @@index([status])
   @@index([type])
@@ -205,9 +227,16 @@ model User {
   emailVerified DateTime?
   lastLoginAt   DateTime?
 
-  memberships             Membership[]
-  emailVerificationTokens EmailVerificationToken[]
-  sessions                Session[]
+  memberships                    Membership[]
+  emailVerificationTokens        EmailVerificationToken[]
+  sessions                       Session[]
+  applicationStatusChanges       AdmissionApplicationStatusHistory[]
+  applicationReviewNotes         AdmissionApplicationReviewNote[]
+  applicationCommunications      AdmissionApplicationCommunication[]
+  applicationAssignmentsReceived AdmissionApplicationAssignment[]    @relation("ApplicationAssignedTo")
+  applicationAssignmentsMade     AdmissionApplicationAssignment[]    @relation("ApplicationAssignedBy")
+  invitationsSent                InstitutionInvitation[]             @relation("InstitutionInvitationSender")
+  students                       Student[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -422,8 +451,9 @@ model Programme {
   admissionApplications AdmissionApplication[]
   admissionRequirements ProgrammeAdmissionRequirement[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  students  Student[]
 
   @@unique([institutionId, code])
   @@unique([institutionId, id])
@@ -579,6 +609,7 @@ model AdmissionApplication {
   gender      String?
   nationality String?
   address     String?   @db.Text
+  student     Student?
 
   status AdmissionApplicationStatus @default(DRAFT)
 
@@ -586,6 +617,10 @@ model AdmissionApplication {
   programme      Programme      @relation(fields: [institutionId, programmeId], references: [institutionId, id], onDelete: Restrict)
 
   requirementResponses ApplicationRequirementResponse[]
+  statusHistory        AdmissionApplicationStatusHistory[]
+  reviewNotes          AdmissionApplicationReviewNote[]
+  communications       AdmissionApplicationCommunication[]
+  assignments          AdmissionApplicationAssignment[]
 
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
@@ -645,4 +680,132 @@ model ApplicationRequirementResponse {
   @@index([institutionId, applicationId])
   @@index([institutionId, requirementId])
   @@index([institutionId, reviewStatus])
+}
+
+model AdmissionApplicationStatusHistory {
+  id              String @id @default(cuid())
+  institutionId   String
+  applicationId   String
+  changedByUserId String
+
+  previousStatus AdmissionApplicationStatus
+  newStatus      AdmissionApplicationStatus
+
+  createdAt DateTime @default(now())
+
+  application AdmissionApplication @relation(fields: [institutionId, applicationId], references: [institutionId, id], onDelete: Cascade)
+  changedBy   User                 @relation(fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, applicationId, createdAt])
+  @@index([changedByUserId])
+}
+
+model AdmissionApplicationReviewNote {
+  id              String   @id @default(cuid())
+  institutionId   String
+  applicationId   String
+  createdByUserId String
+  note            String   @db.Text
+  createdAt       DateTime @default(now())
+
+  application AdmissionApplication @relation(fields: [institutionId, applicationId], references: [institutionId, id], onDelete: Cascade)
+  createdBy   User                 @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, applicationId, createdAt])
+  @@index([createdByUserId])
+}
+
+model AdmissionApplicationCommunication {
+  id               String @id @default(cuid())
+  institutionId    String
+  applicationId    String
+  recordedByUserId String
+
+  type        ApplicationCommunicationType
+  direction   ApplicationCommunicationDirection
+  subject     String?
+  message     String                            @db.Text
+  contactedAt DateTime                          @default(now())
+
+  createdAt DateTime @default(now())
+
+  application AdmissionApplication @relation(fields: [institutionId, applicationId], references: [institutionId, id], onDelete: Cascade)
+  recordedBy  User                 @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, applicationId, contactedAt])
+  @@index([recordedByUserId])
+}
+
+model AdmissionApplicationAssignment {
+  id               String    @id @default(cuid())
+  institutionId    String
+  applicationId    String
+  assignedToUserId String
+  assignedByUserId String
+  assignedAt       DateTime  @default(now())
+  unassignedAt     DateTime?
+
+  application AdmissionApplication @relation(fields: [institutionId, applicationId], references: [institutionId, id], onDelete: Cascade)
+  assignedTo  User                 @relation("ApplicationAssignedTo", fields: [assignedToUserId], references: [id], onDelete: Restrict)
+  assignedBy  User                 @relation("ApplicationAssignedBy", fields: [assignedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, applicationId, assignedAt])
+  @@index([institutionId, assignedToUserId, unassignedAt])
+  @@index([assignedByUserId])
+}
+
+model InstitutionInvitation {
+  id              String          @id @default(cuid())
+  institutionId   String
+  email           String
+  role            InstitutionRole
+  tokenHash       String          @unique
+  invitedByUserId String
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  invitedBy   User        @relation("InstitutionInvitationSender", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([institutionId, email])
+  @@index([institutionId, expiresAt])
+  @@index([invitedByUserId])
+}
+
+// ==========================================
+// STUDENT RECORDS
+// ==========================================
+
+model Student {
+  id            String @id @default(cuid())
+  institutionId String
+  userId        String
+  programmeId   String
+
+  admissionApplicationId String?
+  studentNumber          String
+  admissionDate          DateTime
+  currentLevel           Int           @default(1)
+  status                 StudentStatus @default(ACTIVE)
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  programme Programme @relation(fields: [institutionId, programmeId], references: [institutionId, id], onDelete: Restrict)
+
+  admissionApplication AdmissionApplication? @relation(fields: [institutionId, admissionApplicationId], references: [institutionId, id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([institutionId, id])
+  @@unique([institutionId, userId])
+  @@unique([institutionId, studentNumber])
+  @@unique([institutionId, admissionApplicationId])
+  @@index([institutionId, programmeId])
+  @@index([institutionId, status])
 }

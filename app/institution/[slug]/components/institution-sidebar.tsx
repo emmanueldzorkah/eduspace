@@ -18,6 +18,7 @@ import {
     CalendarDays,
     CalendarRange,
     BookOpenCheck,
+    FileText,
 } from "lucide-react";
 
 interface InstitutionSidebarProps {
@@ -88,6 +89,13 @@ function InstitutionNavigation({
             href: `/institution/${slug}/admissions`,
             icon: UserPlus,
         },
+
+        {
+            name: "Applications",
+            href: `/institution/${slug}/applications`,
+            icon: FileText,
+        },
+        
         {
             name: "Finance",
             href: `/institution/${slug}/finance`,
